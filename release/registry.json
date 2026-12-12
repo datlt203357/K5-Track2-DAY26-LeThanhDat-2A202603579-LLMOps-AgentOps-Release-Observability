@@ -18,6 +18,15 @@
       "commit_message": "Nêu tiêu chí chuyển cấp để cải thiện độ chính xác của escalate",
       "created_at": "2026-12-12T12:40:37+00:00",
       "langfuse_version": 2
+    },
+    {
+      "version": 3,
+      "digest": "sha256:f9cca65bc20f7394",
+      "bundle_path": "release/bundles/v3-hotfix.yaml",
+      "model": "logix-mini",
+      "commit_message": "Tăng độ sáng tạo cho phần summary gửi khách",
+      "created_at": "2026-12-12T15:53:57+00:00",
+      "langfuse_version": 3
     }
   ],
   "labels": {
@@ -37,6 +46,20 @@
       "to": 2,
       "at": "2026-12-12T12:40:48+00:00",
       "reason": "rel-a4bb0eff74 gate PASS"
+    },
+    {
+      "label": "production",
+      "from": 2,
+      "to": 3,
+      "at": "2026-12-12T15:54:09+00:00",
+      "reason": "rel-16a4e437d2 emergency-promotion-v1 (INC-026) Diễn tập CP5 theo yêu cầu xử lý khẩn, có kiểm tra regression và rollback ngay"
+    },
+    {
+      "label": "production",
+      "from": 3,
+      "to": 2,
+      "at": "2026-12-12T15:54:23+00:00",
+      "reason": "rollback: Khôi phục v2 sau khi xác nhận regression của hotfix (INC-026)"
     }
   ]
 }
