@@ -63,8 +63,45 @@ def decide_and_record(*, release_id: str, gate_result: dict, candidate, baseline
        stage = "production"; override = dict override (nếu có) hoặc None;
        production_version_after = version đang giữ nhãn production SAU khi xử lý xong.
     """
-    # TODO CP4: hoàn thành hàm này.
-    raise NotImplementedError("TODO CP4: decide_and_record")
+    candidate_entry = registry.register(candidate)
+    decision = gate_result["decision"]
+    if override is not None:
+        if override.get("name") not in policy["allowed_overrides"]:
+            raise ValueError("Tên override phải nằm trong danh sách cho phép của policy.")
+        reason, ticket = override.get("reason"), override.get("ticket")
+        if any(not isinstance(value, str) or not value.strip() for value in (reason, ticket)):
+            raise ValueError("Override cần lý do và mã ticket khác rỗng.")
+
+    candidate_version = candidate_entry["version"]
+    if decision == "PASS":
+        action = "promoted"
+        registry.set_label(candidate_version, "production", reason=f"{release_id} gate PASS")
+    elif override is not None:
+        action = "override-promoted"
+        registry.set_label(candidate_version, "production",
+                           reason=f"{release_id} {override['name']} ({override['ticket']}) {override['reason']}")
+    else:
+        action = {"FAIL": "blocked", "INCONCLUSIVE": "paused"}[decision]
+
+    record = {
+        "release_id": release_id,
+        "timestamp": now(),
+        "actor": actor,
+        "stage": "production",
+        "decision": decision,
+        "action": action,
+        "candidate_version": candidate_version,
+        "candidate_digest": candidate.digest,
+        "baseline_version": baseline_entry["version"],
+        "baseline_digest": baseline_entry["digest"],
+        "policy_version": policy["policy_version"],
+        "dataset_version": dataset_version,
+        "evidence": evidence,
+        "override": override,
+        "production_version_after": registry.by_label("production")["version"],
+    }
+    append_audit(audit_path, record)
+    return record
 
 
 # ---------------------------------------------------------------------------
