@@ -116,10 +116,32 @@ v2 bổ sung tiêu chí chuyển cấp cho rủi ro an toàn, thiệt hại nghi
 
 PR #2 giữ trạng thái draft. Các test công khai xanh và bước eval gate đỏ. [Ảnh check đỏ](../../submission/evidence/cp5-pr-red.png) · [Checks của PR hotfix](https://github.com/datlt203357/K5-Track2-DAY26-LeThanhDat-2A202603579-LLMOps-AgentOps-Release-Observability/pull/2/checks) · [Run eval-gate](https://github.com/datlt203357/K5-Track2-DAY26-LeThanhDat-2A202603579-LLMOps-AgentOps-Release-Observability/actions/runs/48975418702)
 
-## 7. Bonus (bỏ trống nếu không làm)
+## 7. Bonus
 
-- B1 — Canary: test bạn tự viết kiểm tra điều gì; vì sao hash ổn định theo session_id vẫn chưa đủ:
-- B2 — Drift: PSI, mức cảnh báo, metric production trên dữ liệu cao điểm thay đổi thế nào, ngưỡng cảnh báo đề xuất:
+### B1 — Giữ nguyên bundle trong một session
+
+Một ticket có bucket 5 sẽ vào nhóm stable khi ngưỡng canary là 5% vì điều kiện là `bucket < 5`. Khi ngưỡng tăng lên 25%, cùng bucket đó lại thỏa `bucket < 25`. Vì vậy, em lưu nhóm ngay lần gán đầu tiên và tra lại theo `session_id` cho đến khi ticket đóng. Khi abort, router đưa session mới về stable và trả về danh sách các session canary còn mở để chúng hoàn tất trên bundle đang dùng. [Mã router](../../src/lab/canary.py)
+
+Ba test kiểm tra ba tình huống: gọi lần hai trên cùng ticket chỉ dùng kết quả đã lưu, tăng ngưỡng 5% → 25% → 50% trong khi ticket còn mở, và abort khi cả hai nhóm đang có ticket. Ca cuối kiểm tra cả thứ tự danh sách cần drain, việc loại ticket đã đóng và việc session mới vẫn vào stable nếu có người tăng lại tỉ lệ sau abort. [Test canary](../../tests/test_my_canary.py)
+
+### B2 — Drift đầu vào mùa cao điểm
+
+Lệnh `drift` so sánh phân phối nhãn của 20 ticket thường theo MSSV của em với toàn bộ 40 ticket cao điểm. **PSI = 0,4494**, vượt ngưỡng `drift` là 0,2. Thay đổi lớn nhất là nhóm hàng hỏng giảm từ 25% xuống 5%. Tỉ lệ giao trễ tăng từ 45% lên 57,5%. [Log drift](../../submission/evidence/bonus-b2-drift.txt)
+
+Em đối chiếu hai lần eval trên cùng bundle v2, digest `sha256:50eb71176b39ca0b`. Mỗi lần eval chấm 20 ticket của tập tương ứng. [Report tập thường](../../submission/reports/rel-a4bb0eff74-candidate.json) · [Report tập cao điểm](../../submission/reports/bonus-b2-peak.json)
+
+| Chỉ số | Tập thường | Tập cao điểm |
+|---|---:|---:|
+| Điểm tổng | 81,67% | 75% |
+| Đúng category / priority / escalate | 85% / 75% / 85% | 75% / 65% / 85% |
+| JSON hợp lệ | 20/20 | 18/20 |
+| Tỉ lệ lỗi tool | 0% | 0% |
+| Độ trễ p95 | 1119,1 ms | 1112,8 ms |
+| Chi phí mô phỏng mỗi ticket | 0,000078 USD | 0,000078 USD |
+
+Với cùng bundle, điểm tổng trên mẫu cao điểm thấp hơn 6,67 điểm phần trăm. PSI cho em biết tỉ trọng các loại ticket đã thay đổi. Để tìm nguyên nhân của hai JSON lỗi, em cần xem đầu ra của từng ticket.
+
+Em đề xuất theo dõi khi PSI từ 0,1 đến 0,2. Khi PSI vượt 0,2 trong hai cửa sổ liên tiếp, mỗi cửa sổ có ít nhất 20 ticket đã gán nhãn, em sẽ kiểm tra lại phân phối theo loại ticket. Em sẽ ưu tiên điều tra ngay nếu JSON hợp lệ đồng thời xuống dưới ngưỡng 95% của lab, như mức 90% ở lần eval này. Việc quan sát qua nhiều cửa sổ giúp hạn chế báo động do một mẫu nhỏ dao động. [Ngưỡng chất lượng của lab](../../release/policy.yaml)
 
 ## 8. Khó khăn và cách xử lý
 
@@ -138,7 +160,7 @@ Em tự chấm **96/100**, dựa trên 9 test công khai đã đạt và các b�
 | C5 — Sự cố hotfix | 20/20 | Mục 6 có hai trace JSON lỗi, check đỏ của PR #2 và dòng audit xác nhận production về v2 sau rollback. |
 | C6 — Báo cáo và nộp bài | 6/10 | Em đã có ảnh và phân tích khó khăn. Em tạm để lại 4 điểm cho phần hoàn tất hồ sơ trên nhánh `main` và nộp link qua LMS. |
 
-**Bonus: 0/10.** Em chưa thực hiện B1 và B2.
+**Bonus tự chấm riêng: 10/10** (B1 5/5, B2 5/5). Em đã đối chiếu kết quả với yêu cầu ở mục 7. Điểm này là ước tính trong khi chờ test ẩn của coach.
 
 Điều em học được nhiều nhất là cách kiểm tra một thay đổi trong prompt bằng kết quả trên từng ticket. Với T030, cả v1 và v2 đều nhận ra màn hình bị vỡ và gán mức `P1`. Khi đặt hai trace cạnh nhau, em thấy v1 trả `escalate=false`, còn v2 trả `true`, đúng với nhãn của ticket. Từ ví dụ đó, em hiểu con số tăng từ 12/20 lên 17/20 trên cả tập là số quyết định chuyển cấp đúng. [Trace T030 của v1](../../submission/evidence/cp4-trace-v1-t030.png) · [Trace T030 của v2](../../submission/evidence/cp4-trace-v2-t030.png)
 
@@ -148,4 +170,5 @@ Em tự chấm **96/100**, dựa trên 9 test công khai đã đạt và các b�
 - Em đối chiếu các kết quả ở mục 4–6 với ngưỡng trong chính sách gate và các quyết định được ghi khi phát hành. [Chính sách gate](../../release/policy.yaml) · [Nhật ký phát hành](../../release/audit_log.jsonl)
 - Em dùng tiêu chí chấm điểm và danh sách tệp cần nộp để tự đánh giá và rà soát báo cáo. [Rubric](../../RUBRIC.md) · [Hướng dẫn nộp bài](../../SUBMISSION.md)
 - Em dùng Codex để gợi ý cách trình bày khó khăn, bài học và điểm tự chấm ở mục 8–9 dựa trên bằng chứng của bài lab.
+- Ở phần bonus, em dùng Codex để triển khai router và PSI, viết test canary, chạy eval trên tập cao điểm và tổng hợp kết quả vào mục 7.
 - Công cụ AI đã dùng: ChatGPT/Codex hỗ trợ hoàn thiện TODO 2–7, kiểm thử offline và tổng hợp bằng chứng CP1. Với CP2, Codex hỗ trợ viết và kiểm tra digest, chạy baseline, đối chiếu đầu ra với nhãn gold và ghi số liệu vào báo cáo. Với CP3, Codex hỗ trợ cài eval gate, kiểm tra các trường hợp biên và tổng hợp kết quả hai ca thử. Với CP4–CP5, Codex hỗ trợ viết quyết định release, thiết kế prompt v2, chạy CI và diễn tập phát hành, rồi tổng hợp audit và trace.
